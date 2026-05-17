@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PropTech Bolivia - Prototipo de Inteligencia Inmobiliaria</title>
+    
+    <!-- Leaflet CSS para el Mapa -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { display: flex; height: 100vh; background-color: #f4f6f9; }
+        
+        /* Contenedor del Mapa */
+        #map-container { flex: 2; height: 100%; position: relative; }
+        #map { height: 100%; width: 100%; }
+
+        /* Panel Lateral de Detalles (Ficha de la Propiedad) */
+        #sidebar { flex: 1; min-width: 380px; max-width: 450px; background: white; box-shadow: -2px 0 15px rgba(0,0,0,0.1); padding: 25px; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; z-index: 1000; }
+        .hidden { display: none !important; }
+        
+        /* Estilos de la Ficha */
+        .property-title { font-size: 24px; color: #1e293b; font-weight: 700; }
+        .property-price { font-size: 28px; color: #2563eb; font-weight: 800; margin-bottom: 10px; }
+        .badge { display: inline-block; padding: 6px 12px; background: #e2e8f0; color: #475569; border-radius: 20px; font-size: 13px; font-weight: 600; text-align: center; }
+        .badge.success { background: #dcfce7; color: #166534; }
+        
+        /* Botones de Interacción Triggers de IA */
+        .action-btn { width: 100%; padding: 14px; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; transition: all 0.3s ease; text-align: center; text-decoration: none; display: block; }
+        .btn-primary { background: #2563eb; color: white; }
+        .btn-primary:hover { background: #1d4ed8; }
+        .btn-outline { border: 2px solid #cbd5e1; background: transparent; color: #475569; }
+        .btn-outline:hover { background: #f1f5f9; border-color: #94a3b8; }
+
+        /* Consola de Estado de la IA (Para demostración en Hackatón) */
+        #ia-console { background: #0f172a; color: #38bdf8; padding: 15px; border-radius: 8px; font-family: 'Courier New', Courier, monospace; font-size: 12px; line-height: 1.5; }
+        .console-alert { color: #f43f5e; font-weight: bold; }
+
+        /* Modal de Bloqueo (Traspaso de Control) */
+        #lead-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.85); display: flex; justify-content: center; align-items: center; z-index: 9999; }
+        .modal-content { background: white; padding: 35px; border-radius: 16px; max-width: 450px; width: 90%; text-align: center; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.3); }
+        .modal-content input { width: 100%; padding: 12px; margin: 15px 0; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 16px; }
+    </style>
+</head>
+<body>
+
+    <!-- 1. MAPA INTERACTIVO -->
+    <div id="map-container">
+        <div id="map"></div>
+    </div>
+
+    <!-- 2. PANEL LATERAL (FICHA DE PROPIEDAD Y CONSOLA IA) -->
+    <div id="sidebar">
+        <div id="welcome-message">
+            <h2 class="property-title">Explorador Inmobiliario Inteligente</h2>
+            <p style="color: #64748b; margin-top: 10px;">Haz clic en cualquier radio de cobertura del mapa para analizar el inmueble. La IA evaluará tu comportamiento de forma invisible.</p>
+        </div>
+
+        <div id="property-details" class="hidden">
+            <span id="prop-type" class="badge">Anticrético</span>
+            <h2 id="prop-title" class="property-title">Cargando...</h2>
+            <div id="prop-price" class="property-price">$us 0</div>
+            
+            <div style="margin: 15px 0;">
+                <span id="prop-legal" class="badge success">Papeles Al Día Verificados</span>
+            </div>
+
+            <p id="prop-desc" style="color: #475569; font-size: 15px; line-height: 1.6;"></p>
+
+            <!-- Interactivos que disparan el Score de la IA -->
+            <button class="action-btn btn-outline" id="btn-legal" onclick="triggerLegalInteraction()">
+                📑 Analizar Certificado de Alodial y Gravámenes
+            </button>
+            
+            <button class="action-btn btn-outline" id="btn-calc" onclick="triggerFinanceInteraction()">
+                🧮 Simular Plan de Pagos / Cuota Bancaria VIP
+            </button>
+
+            <button class="action-btn btn-primary" onclick="requestContact()">
+                📞 Solicitar Agenda de Visita Certificada
+            </button>
+        </div>
+
+        <!-- CONSOLA DE LOGS IA PARA DEMOSTRACIÓN -->
+        <div>
+            <h4 style="font-size: 12px; color: #64748b; margin-bottom: 5px; text-transform: uppercase;">Monitor Algorítmico de IA:</h4>
+            <div id="ia-console">
+                [Sistema Inicializado]<br>
+                Esperando interacción del usuario...
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. MODAL DE REGISTRO CUANDO EL SCORE ES ALTO -->
+    <div id="lead-modal" class="hidden">
+        <div class="modal-content">
+            <h2 style="color: #0f172a; margin-bottom: 10px;">🔒 Acceso Seguro Solicitado</h2>
+            <p style="color: #475569; font-size: 14px;">La IA detectó alta intención de cierre legal. Para proteger la propiedad del agente y agendar tu visita, ingresa tu número:</p>
+            <input type="tel" id="user-phone" placeholder="Número de WhatsApp (Ej: 77254321)" required>
+            <button class="action-btn btn-primary" onclick="submitLead()">Desbloquear Cita y Reporte Legal</button>
+        </div>
+    </div>
+
+    <!-- Leaflet JS para el Mapa -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <script>
+        // --- BASE DE DATOS LOCAL DEL PROTOTIPO (Mock Data) ---
+        const propiedades = [
+            { id: 1, tipo: "Anticrético Seguro", titulo: "Departamento de Estreno - Cala Cala", precio: 45000, desc: "Hermoso departamento de 3 dormitorios en el corazón de Cala Cala. Cocina amoblada, parqueo subterráneo. Papeles listos para registro de gravamen inmediato.", lat: -17.3764, lng: -66.1578 },
+            { id: 2, tipo: "Venta Apta Crédito VIP", titulo: "Casa Familiar Moderna - Zona Norte", precio: 125000, desc: "Casa dentro de condominio cerrado en el norte de la ciudad. Seguridad 24/7, áreas comunes con piscina. Documentación catastral completamente al día.", lat: -17.3520, lng: -66.1610 }
+        ];
+
+        // --- SISTEMA DE LOGICA Y BEHAVIORAL INTENT (IA SCORE) ---
+        let userProfile = {
+            currentScore: 0,
+            hasLookedLegal: false,
+            hasLookedFinance: false,
+            selectedPropertyId: null
+        };
+
+        let timerInterval;
+        let timeInProperty = 0;
+
+        // Inicialización del Mapa centrado en Cochabamba, Bolivia
+        const map = L.map('map').setView([-17.3895, -66.1568], 14);
+        
+        // Carga de Capas de Mapa Libres (OpenStreetMap)
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+
+        // Renderizado del Geofencing (Radios aproximados, NO pines exactos)
+        propiedades.forEach(prop => {
+            // Dibujamos un círculo para ocultar la ubicación exacta del propietario
+            const circle = L.circle([prop.lat, prop.lng], {
+                color: '#2563eb',
+                fillColor: '#3b82f6',
+                fillOpacity: 0.2,
+                radius: 250 // Radio de 250 metros a la redonda
+            }).addTo(map);
+
+            // Al hacer clic en el radio, se despliega la ficha técnica
+            circle.on('click', () => {
+                selectProperty(prop);
+            });
+        });
+
+        // Selección de Propiedad y Activación de Rastreo
+        function selectProperty(prop) {
+            userProfile.selectedPropertyId = prop.id;
+            document.getElementById('welcome-message').classList.add('hidden');
+            document.getElementById('property-details').classList.remove('hidden');
+            
+            document.getElementById('prop-type').innerText = prop.tipo;
+            document.getElementById('prop-title').innerText = prop.titulo;
+            document.getElementById('prop-price').innerText = `$us ${prop.precio.toLocaleString()}`;
+            document.getElementById('prop-desc').innerText = prop.desc;
+
+            // Iniciar cronómetro de permanencia en el inmueble
+            clearInterval(timerInterval);
+            timeInProperty = 0;
+            updateConsole(`[Evento] Usuario abrió propiedad ID: ${prop.id}. Iniciando análisis de permanencia...`);
+            
+            timerInterval = setInterval(() => {
+                timeInProperty++;
+                if (timeInProperty === 10) { // Regla IA: Pasar 10 segundos leyendo la ficha aporta interés
+                    addScore(15, "Permanencia > 10 seg en ficha técnica");
+                }
+            }, 1000);
+        }
+
+        // Interacción 1: Revisión Legal (Alto Valor en Bolivia)
+        function triggerLegalInteraction() {
+            if(!userProfile.hasLookedLegal) {
+                userProfile.hasLookedLegal = true;
+                document.getElementById('btn-legal').style.borderColor = '#166534';
+                document.getElementById('btn-legal').style.color = '#166534';
+                addScore(35, "Revisión profunda de Gravámenes/Alodial");
+                alert("Simulación de Prototipo: Abriendo reporte encriptado de Derechos Reales...");
+            }
+        }
+
+        // Interacción 2: Simulación Financiera
+        function triggerFinanceInteraction() {
+            if(!userProfile.hasLookedFinance) {
+                userProfile.hasLookedFinance = true;
+                document.getElementById('btn-calc').style.borderColor = '#166534';
+                document.getElementById('btn-calc').style.color = '#166534';
+                addScore(25, "Simulación de corrida financiera de crédito/anticrético");
+            }
+        }
+
+        // Modificador del Score de IA
+        function addScore(points, motivo) {
+            userProfile.currentScore += points;
+            updateConsole(`[IA SCORE] +${points} Pts por: ${motivo}. Score Actual: ${userProfile.currentScore}%`);
+            
+            // Umbral de Lead Caliente (75%)
+            if (userProfile.currentScore >= 75) {
+                updateConsole(`<span class="console-alert">[ALERTA] LEAD CALIENTE DETECTADO (>75%). Preparando bloqueo de seguridad para el agente.</span>`);
+            }
+        }
+
+        // Solicitud de contacto
+        function requestContact() {
+            if (userProfile.currentScore >= 70) {
+                document.getElementById('lead-modal').classList.remove('hidden');
+            } else {
+                alert("Para agendar, por favor revisa primero la información técnica y legal del inmueble en el panel lateral.");
+                updateConsole("[Filtro] Intento de contacto bloqueado: Score insuficiente (Usuario Curioso).");
+            }
+        }
+
+        // Envío de la data al agente (Webhook simulado)
+        function submitLead() {
+            const phone = document.getElementById('user-phone').value;
+            if(phone.trim() === "") return alert("Ingresa un número válido");
+
+            document.getElementById('lead-modal').classList.add('hidden');
+            
+            updateConsole(`[Éxito] Webhook enviado a Make.com/WhatsApp del Agente.`);
+            
+            alert(`¡PROTOTIPO VALIDADO EXITOSAMENTE!\n\nSe ha enviado una alerta al WhatsApp del agente inmobiliario con la siguiente data estructurada:\n\n- Inmueble ID: ${userProfile.selectedPropertyId}\n- Teléfono Cliente: ${phone}\n- Score de Intención IA: ${userProfile.currentScore}%\n- Perfil: Alta madurez legal y financiera.`);
+        }
+
+        // Actualizador de la Consola de Logs para el Hackatón
+        function updateConsole(text) {
+            const consoleDiv = document.getElementById('ia-console');
+            consoleDiv.innerHTML += `<br>${text}`;
+            consoleDiv.scrollTop = consoleDiv.scrollHeight;
+        }
+    </script>
+</body>
+</html>
